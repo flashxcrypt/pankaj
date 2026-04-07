@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>PASSGATE — Event Pass System</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0a0f;
+    --panel: #13131c;
+    --border: #1e1e2e;
+    --accent: #00ffe0;
+    --accent2: #7c3aed;
+    --danger: #ff4d6d;
+    --success: #00e676;
+    --text: #e8e8f0;
+    --muted: #5a5a7a;
+    --card: #16161f;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Syne', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.4;
+  }
+
+  /* ──── VIEWS ──── */
+  .view { display: none; animation: fadeIn 0.35s ease; }
+  .view.active { display: block; }
+  @keyframes fadeIn { from { opacity:0; transform: translateY(10px); } to { opacity:1; transform: translateY(0); } }
+
+  /* ──── NAV ──── */
+  nav {
+    position: sticky; top: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 1rem 2rem;
+    background: rgba(10,10,15,0.85);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .logo {
+    font-family: 'Space Mono', monospace;
+    font-size: 1.25rem; font-weight: 700;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+  }
+  .logo span { color: var(--text); }
+  .nav-links { display: flex; gap: 0.5rem; }
+  .nav-btn {
+    padding: 0.45rem 1rem;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    border-radius: 6px;
+    cursor: pointer;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.85rem;
+    font-weight: 600;
+    transition: all 0.2s;
+  }
+  .nav-btn:hover, .nav-btn.active {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(0,255,224,0.06);
+  }
+  .nav-btn.danger { border-color: var(--danger); color: var(--danger); }
+  .nav-btn.danger:hover { background: rgba(255,77,109,0.08); }
+  #user-badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem; color: var(--muted);
+    border: 1px solid var(--border);
+    padding: 0.35rem 0.8rem;
+    border-radius: 20px;
+    margin-right: 0.5rem;
+  }
+
+  /* ──── HERO / LOGIN ──── */
+  .hero {
+    min-height: calc(100vh - 64px);
+    display: flex; align-items: center; justify-content: center;
+    flex-direction: column; text-align: center;
+    padding: 2rem;
+    position: relative;
+  }
+  .hero::before {
+    content: '';
+    position: absolute;
+    width: 600px; height: 600px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(124,58,237,0.15) 0%, transparent 70%);
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .hero-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem; letter-spacing: 0.25em;
+    color: var(--accent); margin-bottom: 1.5rem;
+    border: 1px solid rgba(0,255,224,0.3);
+    padding: 0.3rem 1rem; border-radius: 20px;
+    display: inline-block;
+  }
+  .hero h1 {
+    font-size: clamp(2.5rem, 6vw, 5rem);
+    font-weight: 800; line-height: 1.05;
+    margin-bottom: 1rem;
+    background: linear-gradient(135deg, #fff 30%, var(--accent) 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .hero p {
+    font-size: 1.05rem; color: var(--muted);
+    max-width: 480px; line-height: 1.7;
+    margin-bottom: 2.5rem;
+  }
+  .hero-btns { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+
+  /* ──── BUTTONS ──── */
+  .btn {
+    padding: 0.7rem 1.6rem;
+    border-radius: 8px;
+    font-family: 'Syne', sans-serif;
+    font-size: 0.95rem; font-weight: 700;
+    cursor: pointer; transition: all 0.2s;
+    border: 2px solid transparent;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #0a0a0f;
+  }
+  .btn-primary:hover { background: #00cdb4; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(0,255,224,0.2); }
+  .btn-secondary {
+    background: transparent;
+    border-color: var(--accent2);
+    color: var(--text);
+  }
+  .btn-secondary:hover { background: rgba(124,58,237,0.12); transform: translateY(-1px); }
+  .btn-danger {
+    background: var(--danger);
+    color: #fff;
+  }
+  .btn-danger:hover { background: #e0395a; }
+  .btn-sm { padding: 0.4rem 0.9rem; font-size: 0.82rem; }
+  .btn-ghost {
+    background: transparent; border: 1px solid var(--border); color: var(--muted);
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* ──── MODAL ──── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.75); backdrop-filter: blur(6px);
+    z-index: 200; align-items: center; justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 2rem; width: 100%; max-width: 420px;
+    position: relative; animation: fadeIn 0.25s ease;
+  }
+  .modal h2 { font-size: 1.4rem; font-weight: 800; margin-bottom: 0.25rem; }
+  .modal p.sub { color: var(--muted); font-size: 0.88rem; margin-bottom: 1.5rem; }
+  .modal-close {
+    position: absolute; top: 1rem; right: 1rem;
+    background: transparent; border: none; color: var(--muted);
+    font-size: 1.25rem; cursor: pointer; line-height:1;
+  }
+  .modal-close:hover { color: var(--text); }
+
+  /* ──── FORMS ──── */
+  .form-group { margin-bottom: 1rem; }
+  .form-group label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin-bottom: 0.4rem; letter-spacing: 0.05em; text-transform: uppercase; }
+  .form-group input, .form-group select, .form-group textarea {
+    width: 100%; padding: 0.65rem 0.9rem;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text);
+    font-family: 'Syne', sans-serif; font-size: 0.93rem;
+    transition: border-color 0.2s;
+    outline: none;
+  }
+  .form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+  .form-group select option { background: var(--panel); }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+  .error-msg { color: var(--danger); font-size: 0.8rem; margin-top: 0.3rem; display: none; }
+  .success-msg { color: var(--success); font-size: 0.8rem; margin-top: 0.3rem; display: none; }
+  .tab-group { display: flex; gap: 0.5rem; margin-bottom: 1.5rem; }
+  .tab-btn {
+    flex: 1; padding: 0.55rem; border: 1px solid var(--border);
+    border-radius: 8px; background: transparent; color: var(--muted);
+    cursor: pointer; font-family: 'Syne', sans-serif; font-weight: 700;
+    font-size: 0.85rem; transition: all 0.2s;
+  }
+  .tab-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(0,255,224,0.07); }
+
+  /* ──── LAYOUT ──── */
+  .container { max-width: 1100px; margin: 0 auto; padding: 2rem; }
+  .page-header { margin-bottom: 2rem; }
+  .page-header h2 { font-size: 1.8rem; font-weight: 800; }
+  .page-header p { color: var(--muted); font-size: 0.9rem; margin-top: 0.25rem; }
+  .section-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem; color: var(--accent); letter-spacing: 0.18em;
+    text-transform: uppercase; margin-bottom: 0.5rem;
+  }
+
+  /* ──── CARDS ──── */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.5rem;
+    transition: border-color 0.2s, transform 0.2s;
+  }
+  .card:hover { border-color: rgba(0,255,224,0.25); }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+
+  /* ──── EVENTS ──── */
+  .event-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; overflow: hidden;
+    transition: all 0.25s;
+    position: relative;
+  }
+  .event-card:hover { border-color: rgba(0,255,224,0.3); transform: translateY(-3px); box-shadow: 0 16px 40px rgba(0,0,0,0.4); }
+  .event-banner {
+    height: 100px; display: flex; align-items: center; justify-content: center;
+    font-size: 2.5rem; position: relative; overflow: hidden;
+  }
+  .event-body { padding: 1.25rem; }
+  .event-title { font-size: 1.1rem; font-weight: 800; margin-bottom: 0.4rem; }
+  .event-meta { font-size: 0.8rem; color: var(--muted); margin-bottom: 0.75rem; line-height: 1.7; }
+  .event-meta span { display: block; }
+  .event-tags { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1rem; }
+  .tag {
+    padding: 0.2rem 0.6rem; border-radius: 20px;
+    font-size: 0.72rem; font-weight: 700;
+    font-family: 'Space Mono', monospace;
+  }
+  .tag-venue { background: rgba(124,58,237,0.15); color: #a78bfa; border: 1px solid rgba(124,58,237,0.3); }
+  .tag-capacity { background: rgba(0,230,118,0.1); color: var(--success); border: 1px solid rgba(0,230,118,0.25); }
+  .tag-full { background: rgba(255,77,109,0.12); color: var(--danger); border: 1px solid rgba(255,77,109,0.25); }
+  .capacity-bar { height: 4px; background: var(--border); border-radius: 4px; margin-bottom: 1rem; overflow: hidden; }
+  .capacity-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent2), var(--accent)); transition: width 0.4s; }
+
+  /* ──── STAT CARDS ──── */
+  .stat-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 1.25rem;
+  }
+  .stat-num { font-size: 2.2rem; font-weight: 800; color: var(--accent); font-family: 'Space Mono', monospace; }
+  .stat-label { font-size: 0.82rem; color: var(--muted); margin-top: 0.25rem; }
+
+  /* ──── TABLE ──── */
+  .table-wrap { overflow-x: auto; border-radius: 12px; border: 1px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; }
+  thead { background: rgba(0,255,224,0.04); }
+  th { padding: 0.85rem 1rem; text-align: left; font-size: 0.75rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  td { padding: 0.85rem 1rem; font-size: 0.88rem; border-bottom: 1px solid rgba(30,30,46,0.5); }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,0.02); }
+  .badge {
+    padding: 0.2rem 0.6rem; border-radius: 20px;
+    font-size: 0.72rem; font-weight: 700; font-family: 'Space Mono', monospace;
+    display: inline-block;
+  }
+  .badge-entered { background: rgba(0,230,118,0.12); color: var(--success); border: 1px solid rgba(0,230,118,0.25); }
+  .badge-pending { background: rgba(255,193,7,0.1); color: #ffc107; border: 1px solid rgba(255,193,7,0.2); }
+  .badge-admin { background: rgba(124,58,237,0.15); color: #a78bfa; border: 1px solid rgba(124,58,237,0.3); }
+  .badge-student { background: rgba(0,255,224,0.08); color: var(--accent); border: 1px solid rgba(0,255,224,0.2); }
+
+  /* ──── QR PASS ──── */
+  .pass-card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; overflow: hidden; max-width: 360px; margin: 0 auto;
+  }
+  .pass-header {
+    background: linear-gradient(135deg, var(--accent2), #1a1a3e);
+    padding: 1.25rem 1.5rem;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .pass-header .brand { font-family: 'Space Mono', monospace; font-size: 0.75rem; color: rgba(255,255,255,0.6); letter-spacing: 0.15em; }
+  .pass-header .event-name { font-size: 1.1rem; font-weight: 800; color: #fff; margin-top: 0.2rem; }
+  .pass-body { padding: 1.5rem; }
+  .pass-info { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem; }
+  .pass-field label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.1em; font-weight: 700; display: block; margin-bottom: 0.2rem; }
+  .pass-field span { font-size: 0.9rem; font-weight: 700; color: var(--text); }
+  .qr-wrap {
+    background: #fff; border-radius: 10px; padding: 1rem;
+    display: flex; align-items: center; justify-content: center; margin-bottom: 1rem;
+  }
+  .pass-id {
+    font-family: 'Space Mono', monospace; font-size: 0.72rem;
+    color: var(--muted); text-align: center; letter-spacing: 0.1em;
+  }
+  .pass-divider { border: none; border-top: 1px dashed var(--border); margin: 1rem 0; }
+  .pass-status {
+    display: flex; align-items: center; gap: 0.5rem;
+    font-size: 0.82rem; font-weight: 700;
+    padding: 0.6rem 0.9rem; border-radius: 8px;
+    justify-content: center;
+  }
+  .status-valid { background: rgba(0,230,118,0.1); color: var(--success); border: 1px solid rgba(0,230,118,0.2); }
+  .status-used { background: rgba(255,77,109,0.1); color: var(--danger); border: 1px solid rgba(255,77,109,0.2); }
+
+  /* ──── SCANNER ──── */
+  .scanner-box {
+    border: 2px dashed var(--border); border-radius: 16px;
+    padding: 3rem 2rem; text-align: center; max-width: 480px; margin: 0 auto;
+    position: relative; transition: border-color 0.3s;
+  }
+  .scanner-box.scanning { border-color: var(--accent); animation: pulse-border 1.5s infinite; }
+  @keyframes pulse-border { 0%,100% { border-color: var(--accent); } 50% { border-color: rgba(0,255,224,0.3); } }
+  .scanner-icon { font-size: 4rem; margin-bottom: 1rem; }
+  .scan-input {
+    width: 100%; padding: 0.75rem 1rem; margin-top: 1.5rem;
+    background: var(--bg); border: 1px solid var(--border);
+    border-radius: 10px; color: var(--text); font-family: 'Space Mono', monospace;
+    font-size: 0.9rem; outline: none; text-align: center; letter-spacing: 0.08em;
+  }
+  .scan-input:focus { border-color: var(--accent); }
+  .scan-result {
+    margin-top: 1.5rem; padding: 1.25rem; border-radius: 12px;
+    display: none; animation: fadeIn 0.3s ease;
+  }
+  .scan-success { background: rgba(0,230,118,0.1); border: 1px solid rgba(0,230,118,0.25); }
+  .scan-error { background: rgba(255,77,109,0.1); border: 1px solid rgba(255,77,109,0.25); }
+  .scan-duplicate { background: rgba(255,193,7,0.1); border: 1px solid rgba(255,193,7,0.25); }
+  .scan-result h3 { font-size: 1rem; font-weight: 800; margin-bottom: 0.5rem; }
+  .scan-result p { font-size: 0.85rem; color: var(--muted); }
+  .scan-success h3 { color: var(--success); }
+  .scan-error h3 { color: var(--danger); }
+  .scan-duplicate h3 { color: #ffc107; }
+
+  /* ──── ADMIN TABS ──── */
+  .admin-tabs { display: flex; gap: 0.5rem; margin-bottom: 2rem; border-bottom: 1px solid var(--border); padding-bottom: 0; }
+  .admin-tab-btn {
+    padding: 0.6rem 1.2rem; background: transparent; border: none;
+    color: var(--muted); cursor: pointer; font-family: 'Syne', sans-serif;
+    font-size: 0.9rem; font-weight: 700; border-bottom: 2px solid transparent;
+    margin-bottom: -1px; transition: all 0.2s;
+  }
+  .admin-tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .admin-tab-btn:hover { color: var(--text); }
+  .admin-panel { display: none; }
+  .admin-panel.active { display: block; }
+
+  /* ──── FILTER BAR ──── */
+  .filter-bar { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; align-items: center; }
+  .filter-bar input, .filter-bar select {
+    padding: 0.55rem 0.9rem;
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text);
+    font-family: 'Syne', sans-serif; font-size: 0.88rem; outline: none;
+  }
+  .filter-bar input:focus { border-color: var(--accent); }
+
+  /* ──── EMPTY STATE ──── */
+  .empty { text-align: center; padding: 4rem 2rem; color: var(--muted); }
+  .empty .icon { font-size: 3rem; margin-bottom: 1rem; }
+  .empty p { font-size: 0.9rem; }
+
+  /* ──── TOAST ──── */
+  #toast {
+    position: fixed; bottom: 2rem; right: 2rem;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 10px; padding: 0.9rem 1.25rem;
+    font-size: 0.88rem; z-index: 9000;
+    display: none; animation: slideUp 0.3s ease;
+    max-width: 320px;
+  }
+  #toast.show { display: block; }
+  #toast.t-success { border-color: var(--success); color: var(--success); }
+  #toast.t-error { border-color: var(--danger); color: var(--danger); }
+  #toast.t-info { border-color: var(--accent); color: var(--accent); }
+  @keyframes slideUp { from { transform: translateY(20px); opacity:0; } to { transform: translateY(0); opacity:1; } }
+
+  /* ──── MY PASSES ──── */
+  .passes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem; }
+
+  /* ──── RESPONSIVE ──── */
+  @media (max-width: 600px) {
+    .hero h1 { font-size: 2rem; }
+    .pass-info { grid-template-columns: 1fr; }
+    .form-row { grid-template-columns: 1fr; }
+    .filter-bar { flex-direction: column; align-items: stretch; }
+  }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav>
+  <div class="logo">PASS<span>GATE</span></div>
+  <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+    <span id="user-badge" style="display:none;"></span>
+    <div class="nav-links" id="nav-auth">
+      <button class="nav-btn" onclick="showModal('login-modal')">Login</button>
+      <button class="nav-btn" onclick="showModal('register-modal')">Register</button>
+    </div>
+    <div class="nav-links" id="nav-user" style="display:none;">
+      <button class="nav-btn" onclick="goView('events')">Events</button>
+      <button class="nav-btn" onclick="goView('my-passes')">My Passes</button>
+      <button class="nav-btn danger" onclick="logout()">Logout</button>
+    </div>
+    <div class="nav-links" id="nav-admin" style="display:none;">
+      <button class="nav-btn" onclick="goView('admin')">Dashboard</button>
+      <button class="nav-btn" onclick="goView('scanner')">Scanner</button>
+      <button class="nav-btn danger" onclick="logout()">Logout</button>
+    </div>
+  </div>
+</nav>
+
+<!-- ──── VIEWS ──── -->
+
+<!-- LANDING -->
+<div class="view active" id="view-landing">
+  <div class="hero">
+    <div class="hero-label">🎟 QR-BASED ENTRY SYSTEM</div>
+    <h1>Skip the Queue.<br/>Scan & Enter.</h1>
+    <p>Modern event pass management for colleges — register online, get your QR pass, and walk right in.</p>
+    <div class="hero-btns">
+      <button class="btn btn-primary" onclick="showModal('register-modal')">Get Started</button>
+      <button class="btn btn-secondary" onclick="showModal('login-modal')">Sign In</button>
+    </div>
+    <div class="grid-3" style="margin-top:4rem; width:100%; max-width:700px;">
+      <div class="card" style="text-align:center;">
+        <div style="font-size:2rem; margin-bottom:0.5rem;">📝</div>
+        <div style="font-weight:800; margin-bottom:0.25rem;">Register</div>
+        <div style="font-size:0.82rem; color:var(--muted);">Sign up for any event in seconds</div>
+      </div>
+      <div class="card" style="text-align:center;">
+        <div style="font-size:2rem; margin-bottom:0.5rem;">🎫</div>
+        <div style="font-weight:800; margin-bottom:0.25rem;">Get Pass</div>
+        <div style="font-size:0.82rem; color:var(--muted);">Instant QR code ticket generation</div>
+      </div>
+      <div class="card" style="text-align:center;">
+        <div style="font-size:2rem; margin-bottom:0.5rem;">✅</div>
+        <div style="font-weight:800; margin-bottom:0.25rem;">Scan & Go</div>
+        <div style="font-size:0.82rem; color:var(--muted);">Verified entry, no queues</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- EVENTS -->
+<div class="view" id="view-events">
+  <div class="container">
+    <div class="page-header">
+      <div class="section-label">// AVAILABLE EVENTS</div>
+      <h2>Browse Events</h2>
+      <p>Register for upcoming college events and get your digital QR pass instantly.</p>
+    </div>
+    <div class="grid-2" id="events-grid"></div>
+  </div>
+</div>
+
+<!-- MY PASSES -->
+<div class="view" id="view-my-passes">
+  <div class="container">
+    <div class="page-header">
+      <div class="section-label">// MY TICKETS</div>
+      <h2>My Passes</h2>
+      <p>Your registered event passes with QR codes for entry.</p>
+    </div>
+    <div class="passes-grid" id="passes-grid"></div>
+  </div>
+</div>
+
+<!-- SCANNER -->
+<div class="view" id="view-scanner">
+  <div class="container" style="max-width:600px;">
+    <div class="page-header">
+      <div class="section-label">// ENTRY SCANNER</div>
+      <h2>QR Scanner</h2>
+      <p>Scan or enter a pass ID to verify and grant entry.</p>
+    </div>
+    <div class="scanner-box" id="scanner-box">
+      <div class="scanner-icon">📷</div>
+      <div style="font-size:1.1rem; font-weight:800; margin-bottom:0.5rem;">Scan QR Code</div>
+      <div style="font-size:0.85rem; color:var(--muted);">Enter the pass ID below to verify entry</div>
+      <input type="text" class="scan-input" id="scan-input" placeholder="PASS-XXXX-XXXX" oninput="onScanInput(this.value)"/>
+      <button class="btn btn-primary" style="margin-top:1rem; width:100%;" onclick="processScan()">Verify & Grant Entry</button>
+      <div class="scan-result" id="scan-result"></div>
+    </div>
+
+    <div style="margin-top:2rem;">
+      <div class="section-label">// RECENT SCANS</div>
+      <div id="recent-scans" style="margin-top:0.75rem;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ADMIN DASHBOARD -->
+<div class="view" id="view-admin">
+  <div class="container">
+    <div class="page-header">
+      <div class="section-label">// ADMIN PANEL</div>
+      <h2>Dashboard</h2>
+      <p>Manage events, view registrations, and track attendance.</p>
+    </div>
+
+    <!-- Stats -->
+    <div class="grid-3" id="admin-stats" style="margin-bottom:2rem;"></div>
+
+    <!-- Tabs -->
+    <div class="admin-tabs">
+      <button class="admin-tab-btn active" onclick="switchAdminTab('participants')">Participants</button>
+      <button class="admin-tab-btn" onclick="switchAdminTab('events-mgmt')">Events</button>
+      <button class="admin-tab-btn" onclick="switchAdminTab('create-event')">+ Create Event</button>
+    </div>
+
+    <!-- Participants Panel -->
+    <div class="admin-panel active" id="panel-participants">
+      <div class="filter-bar">
+        <input type="text" id="search-p" placeholder="Search name / ID…" oninput="renderParticipants()"/>
+        <select id="filter-event" onchange="renderParticipants()">
+          <option value="">All Events</option>
+        </select>
+        <select id="filter-status" onchange="renderParticipants()">
+          <option value="">All Status</option>
+          <option value="entered">Entered</option>
+          <option value="pending">Pending</option>
+        </select>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Pass ID</th>
+              <th>Student</th>
+              <th>Event</th>
+              <th>Registered</th>
+              <th>Status</th>
+              <th>Entry Time</th>
+            </tr>
+          </thead>
+          <tbody id="participants-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Events Management Panel -->
+    <div class="admin-panel" id="panel-events-mgmt">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Event</th>
+              <th>Date</th>
+              <th>Venue</th>
+              <th>Capacity</th>
+              <th>Registered</th>
+              <th>Entered</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="events-mgmt-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Create Event Panel -->
+    <div class="admin-panel" id="panel-create-event">
+      <div class="card" style="max-width:540px;">
+        <h3 style="font-weight:800; margin-bottom:1.25rem;">New Event</h3>
+        <div class="form-group">
+          <label>Event Name</label>
+          <input type="text" id="ev-name" placeholder="e.g. TechFest 2025"/>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Date</label>
+            <input type="date" id="ev-date"/>
+          </div>
+          <div class="form-group">
+            <label>Time</label>
+            <input type="time" id="ev-time"/>
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Venue</label>
+            <input type="text" id="ev-venue" placeholder="Auditorium A"/>
+          </div>
+          <div class="form-group">
+            <label>Capacity</label>
+            <input type="number" id="ev-cap" placeholder="200" min="1"/>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Emoji / Banner</label>
+          <input type="text" id="ev-emoji" placeholder="🎸" maxlength="4"/>
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea id="ev-desc" rows="3" placeholder="Short event description…" style="resize:vertical;"></textarea>
+        </div>
+        <button class="btn btn-primary" onclick="createEvent()" style="width:100%;">Create Event</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ──── MODALS ──── -->
+
+<!-- LOGIN -->
+<div class="modal-overlay" id="login-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('login-modal')">✕</button>
+    <h2>Welcome back</h2>
+    <p class="sub">Sign in to your PASSGATE account</p>
+    <div class="tab-group">
+      <button class="tab-btn active" onclick="setLoginRole('student',this)">Student</button>
+      <button class="tab-btn" onclick="setLoginRole('admin',this)">Admin</button>
+    </div>
+    <div class="form-group">
+      <label>Email</label>
+      <input type="email" id="login-email" placeholder="you@college.edu"/>
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="login-pass" placeholder="••••••••"/>
+    </div>
+    <div class="error-msg" id="login-error"></div>
+    <button class="btn btn-primary" style="width:100%; margin-top:0.5rem;" onclick="doLogin()">Sign In</button>
+    <p style="text-align:center; margin-top:1rem; font-size:0.83rem; color:var(--muted);">
+      No account? <a href="#" style="color:var(--accent); text-decoration:none;" onclick="switchModals('login-modal','register-modal')">Register</a>
+    </p>
+    <div style="margin-top:1rem; padding:0.75rem; background:rgba(0,255,224,0.05); border:1px solid var(--border); border-radius:8px; font-size:0.78rem; color:var(--muted);">
+      <strong style="color:var(--text);">Demo credentials:</strong><br/>
+      Student: student@demo.com / demo123<br/>
+      Admin: admin@demo.com / admin123
+    </div>
+  </div>
+</div>
+
+<!-- REGISTER -->
+<div class="modal-overlay" id="register-modal">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('register-modal')">✕</button>
+    <h2>Create Account</h2>
+    <p class="sub">Join PASSGATE as a student</p>
+    <div class="form-row">
+      <div class="form-group">
+        <label>First Name</label>
+        <input type="text" id="reg-first" placeholder="Arjun"/>
+      </div>
+      <div class="form-group">
+        <label>Last Name</label>
+        <input type="text" id="reg-last" placeholder="Sharma"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>College Email</label>
+      <input type="email" id="reg-email" placeholder="you@college.edu"/>
+    </div>
+    <div class="form-group">
+      <label>Roll Number</label>
+      <input type="text" id="reg-roll" placeholder="CS2021001"/>
+    </div>
+    <div class="form-group">
+      <label>Password</label>
+      <input type="password" id="reg-pass" placeholder="Min 6 characters"/>
+    </div>
+    <div class="error-msg" id="reg-error"></div>
+    <button class="btn btn-primary" style="width:100%; margin-top:0.5rem;" onclick="doRegister()">Create Account</button>
+    <p style="text-align:center; margin-top:1rem; font-size:0.83rem; color:var(--muted);">
+      Have an account? <a href="#" style="color:var(--accent); text-decoration:none;" onclick="switchModals('register-modal','login-modal')">Sign in</a>
+    </p>
+  </div>
+</div>
+
+<!-- PASS MODAL -->
+<div class="modal-overlay" id="pass-modal">
+  <div class="modal" style="max-width:400px;">
+    <button class="modal-close" onclick="closeModal('pass-modal')">✕</button>
+    <div id="pass-modal-content"></div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<script>
+/* ──────────────────────────────
+   DATA STORE
+────────────────────────────── */
+const DB = {
+  users: [
+    { id:'u1', email:'student@demo.com', pass:'demo123', role:'student', name:'Priya Sharma', roll:'CS2021001' },
+    { id:'u2', email:'admin@demo.com', pass:'admin123', role:'admin', name:'Dr. Admin', roll:'ADMIN' },
+  ],
+  events: [
+    { id:'e1', name:'TechFest 2025', date:'2025-09-15', time:'10:00', venue:'Main Auditorium', capacity:300, emoji:'🎸', desc:'Annual college tech festival with competitions, workshops and music.' },
+    { id:'e2', name:'Science Symposium', date:'2025-09-22', time:'09:30', venue:'Science Block Hall', capacity:150, emoji:'🔬', desc:'Interdisciplinary symposium with paper presentations and poster sessions.' },
+    { id:'e3', name:'Cultural Night', date:'2025-10-05', time:'18:00', venue:'Open Air Theatre', capacity:500, emoji:'🎭', desc:'Spectacular cultural evening with dance, drama, and solo performances.' },
+    { id:'e4', name:'Hackathon 24hrs', date:'2025-10-12', time:'08:00', venue:'CS Department Labs', capacity:120, emoji:'💻', desc:'24-hour coding marathon. Build, innovate, and win prizes.' },
+  ],
+  passes: [
+    { id:'PASS-e1-u1', userId:'u1', eventId:'e1', status:'pending', regTime:'2025-08-20T10:30:00', entryTime:null },
+  ],
+  recentScans: [],
+};
+let currentUser = null;
+let loginRole = 'student';
+
+function genId() {
+  return Math.random().toString(36).substr(2,4).toUpperCase() + '-' + Math.random().toString(36).substr(2,4).toUpperCase();
+}
+
+/* ──────────────────────────────
+   HELPERS
+────────────────────────────── */
+function $(id) { return document.getElementById(id); }
+function showModal(id) { $(id).classList.add('open'); }
+function closeModal(id) { $(id).classList.remove('open'); }
+function switchModals(a,b) { closeModal(a); setTimeout(()=>showModal(b),150); }
+function goView(name) {
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  $('view-'+name).classList.add('active');
+  if(name==='events') renderEvents();
+  if(name==='my-passes') renderMyPasses();
+  if(name==='admin') renderAdmin();
+  if(name==='scanner') renderRecentScans();
+  window.scrollTo(0,0);
+}
+function toast(msg, type='info') {
+  const el = $('toast');
+  el.textContent = msg;
+  el.className = 'show t-'+type;
+  clearTimeout(el._t);
+  el._t = setTimeout(()=>el.classList.remove('show'), 3000);
+}
+function setLoginRole(role, btn) {
+  loginRole = role;
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+function fmtDate(d) {
+  const dt = new Date(d);
+  return dt.toLocaleDateString('en-IN', {day:'2-digit',month:'short',year:'numeric'});
+}
+function fmtTime(t) {
+  if(!t) return '-';
+  const [h,m] = t.split(':');
+  const hr = parseInt(h), ampm = hr>=12?'PM':'AM';
+  return `${hr%12||12}:${m} ${ampm}`;
+}
+function fmtDateTime(iso) {
+  if(!iso) return '-';
+  return new Date(iso).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});
+}
+
+/* ──────────────────────────────
+   AUTH
+────────────────────────────── */
+function doLogin() {
+  const email = $('login-email').value.trim();
+  const pass = $('login-pass').value;
+  const user = DB.users.find(u=>u.email===email && u.pass===pass && u.role===loginRole);
+  if(!user) {
+    $('login-error').textContent='Invalid credentials or wrong role selected.';
+    $('login-error').style.display='block'; return;
+  }
+  currentUser = user;
+  updateNav();
+  closeModal('login-modal');
+  toast(`Welcome back, ${user.name.split(' ')[0]}! 👋`, 'success');
+  if(user.role==='admin') goView('admin');
+  else goView('events');
+}
+
+function doRegister() {
+  const first = $('reg-first').value.trim();
+  const last = $('reg-last').value.trim();
+  const email = $('reg-email').value.trim();
+  const roll = $('reg-roll').value.trim();
+  const pass = $('reg-pass').value;
+  if(!first||!last||!email||!roll||!pass) {
+    $('reg-error').textContent='Please fill all fields.';
+    $('reg-error').style.display='block'; return;
+  }
+  if(pass.length<6) {
+    $('reg-error').textContent='Password must be at least 6 characters.';
+    $('reg-error').style.display='block'; return;
+  }
+  if(DB.users.find(u=>u.email===email)) {
+    $('reg-error').textContent='Email already registered.';
+    $('reg-error').style.display='block'; return;
+  }
+  const user = { id:'u'+Date.now(), email, pass, role:'student', name:`${first} ${last}`, roll };
+  DB.users.push(user);
+  currentUser = user;
+  updateNav();
+  closeModal('register-modal');
+  toast(`Account created! Welcome, ${first}! 🎉`, 'success');
+  goView('events');
+}
+
+function logout() {
+  currentUser = null;
+  updateNav();
+  goView('landing');
+  toast('Logged out successfully.', 'info');
+}
+
+function updateNav() {
+  if(!currentUser) {
+    $('nav-auth').style.display='flex';
+    $('nav-user').style.display='none';
+    $('nav-admin').style.display='none';
+    $('user-badge').style.display='none';
+    return;
+  }
+  $('nav-auth').style.display='none';
+  $('user-badge').style.display='inline';
+  $('user-badge').textContent=currentUser.name.split(' ')[0]+' · '+currentUser.role.toUpperCase();
+  if(currentUser.role==='admin') {
+    $('nav-admin').style.display='flex';
+    $('nav-user').style.display='none';
+  } else {
+    $('nav-user').style.display='flex';
+    $('nav-admin').style.display='none';
+  }
+}
+
+/* ──────────────────────────────
+   EVENTS
+────────────────────────────── */
+function getRegisteredCount(eventId) {
+  return DB.passes.filter(p=>p.eventId===eventId).length;
+}
+function getEnteredCount(eventId) {
+  return DB.passes.filter(p=>p.eventId===eventId && p.status==='entered').length;
+}
+function isUserRegistered(eventId) {
+  if(!currentUser) return false;
+  return DB.passes.some(p=>p.eventId===eventId && p.userId===currentUser.id);
+}
+
+function renderEvents() {
+  const grid = $('events-grid');
+  grid.innerHTML = DB.events.map(ev => {
+    const regCount = getRegisteredCount(ev.id);
+    const pct = Math.min(100, Math.round(regCount/ev.capacity*100));
+    const full = regCount >= ev.capacity;
+    const registered = isUserRegistered(ev.id);
+    const colors = ['#7c3aed','#0891b2','#c026d3','#059669'];
+    const ci = DB.events.indexOf(ev) % colors.length;
+    return `
+    <div class="event-card">
+      <div class="event-banner" style="background:linear-gradient(135deg,${colors[ci]}33,${colors[ci]}11);">
+        <span>${ev.emoji||'🎫'}</span>
+      </div>
+      <div class="event-body">
+        <div class="event-title">${ev.name}</div>
+        <div class="event-meta">
+          <span>📅 ${fmtDate(ev.date)} · ${fmtTime(ev.time)}</span>
+          <span>📍 ${ev.venue}</span>
+          ${ev.desc ? `<span style="margin-top:0.25rem;">${ev.desc}</span>` : ''}
+        </div>
+        <div class="event-tags">
+          <span class="tag tag-venue">${ev.venue}</span>
+          <span class="tag ${full?'tag-full':'tag-capacity'}">${full?'FULL':''+regCount+'/'+ev.capacity+' seats'}</span>
+        </div>
+        <div class="capacity-bar">
+          <div class="capacity-fill" style="width:${pct}%"></div>
+        </div>
+        ${registered
+          ? `<button class="btn btn-ghost" style="width:100%;" onclick="viewMyPass('${ev.id}')">✅ View My Pass</button>`
+          : full
+          ? `<button class="btn btn-danger" style="width:100%; opacity:0.6;" disabled>Event Full</button>`
+          : `<button class="btn btn-primary" style="width:100%;" onclick="registerForEvent('${ev.id}')">Register & Get Pass</button>`
+        }
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function registerForEvent(eventId) {
+  if(!currentUser) { showModal('login-modal'); return; }
+  const ev = DB.events.find(e=>e.id===eventId);
+  if(getRegisteredCount(eventId) >= ev.capacity) { toast('Event is full!','error'); return; }
+  const passId = 'PASS-'+genId();
+  const pass = {
+    id: passId,
+    userId: currentUser.id,
+    eventId,
+    status: 'pending',
+    regTime: new Date().toISOString(),
+    entryTime: null
+  };
+  DB.passes.push(pass);
+  toast(`Registered! Your pass is ready 🎫`, 'success');
+  renderEvents();
+  setTimeout(()=>showPassModal(pass), 400);
+}
+
+function viewMyPass(eventId) {
+  const pass = DB.passes.find(p=>p.eventId===eventId && p.userId===currentUser.id);
+  if(pass) showPassModal(pass);
+}
+
+/* ──────────────────────────────
+   PASS MODAL
+────────────────────────────── */
+function showPassModal(pass) {
+  const ev = DB.events.find(e=>e.id===pass.eventId);
+  const user = DB.users.find(u=>u.id===pass.userId);
+  const isValid = pass.status==='pending';
+  $('pass-modal-content').innerHTML = `
+    <div class="pass-card">
+      <div class="pass-header">
+        <div>
+          <div class="brand">PASSGATE · ENTRY PASS</div>
+          <div class="event-name">${ev.name}</div>
+        </div>
+        <div style="font-size:2rem;">${ev.emoji||'🎫'}</div>
+      </div>
+      <div class="pass-body">
+        <div class="pass-info">
+          <div class="pass-field"><label>Student</label><span>${user.name}</span></div>
+          <div class="pass-field"><label>Roll No</label><span>${user.roll}</span></div>
+          <div class="pass-field"><label>Date</label><span>${fmtDate(ev.date)}</span></div>
+          <div class="pass-field"><label>Time</label><span>${fmtTime(ev.time)}</span></div>
+          <div class="pass-field"><label>Venue</label><span>${ev.venue}</span></div>
+          <div class="pass-field"><label>Pass ID</label><span style="font-family:'Space Mono',monospace; font-size:0.75rem;">${pass.id}</span></div>
+        </div>
+        <div class="qr-wrap" id="qr-render-${pass.id}"></div>
+        <div class="pass-id">${pass.id}</div>
+        <hr class="pass-divider"/>
+        <div class="pass-status ${isValid?'status-valid':'status-used'}">
+          ${isValid ? '✅ VALID — READY FOR ENTRY' : '⛔ ALREADY USED'}
+        </div>
+        ${pass.entryTime ? `<div style="text-align:center; font-size:0.78rem; color:var(--muted); margin-top:0.5rem;">Entered: ${fmtDateTime(pass.entryTime)}</div>` : ''}
+      </div>
+    </div>`;
+  showModal('pass-modal');
+  setTimeout(()=>{
+    const container = $('qr-render-'+pass.id);
+    if(container && container.innerHTML === '') {
+      new QRCode(container, {
+        text: pass.id,
+        width: 180, height: 180,
+        colorDark: '#000', colorLight: '#fff',
+        correctLevel: QRCode.CorrectLevel.H
+      });
+    }
+  }, 100);
+}
+
+/* ──────────────────────────────
+   MY PASSES
+────────────────────────────── */
+function renderMyPasses() {
+  const grid = $('passes-grid');
+  const myPasses = DB.passes.filter(p=>p.userId===currentUser.id);
+  if(!myPasses.length) {
+    grid.innerHTML = `<div class="empty"><div class="icon">🎫</div><p>No passes yet.<br/>Register for events to get your QR passes.</p></div>`;
+    return;
+  }
+  grid.innerHTML = myPasses.map(pass => {
+    const ev = DB.events.find(e=>e.id===pass.eventId);
+    return `
+    <div class="card" style="cursor:pointer;" onclick="showPassModal(DB.passes.find(p=>p.id==='${pass.id}'))">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.75rem;">
+        <div>
+          <div style="font-size:1.5rem; margin-bottom:0.25rem;">${ev.emoji||'🎫'}</div>
+          <div style="font-weight:800; font-size:1rem;">${ev.name}</div>
+        </div>
+        <span class="badge ${pass.status==='entered'?'badge-entered':'badge-pending'}">${pass.status==='entered'?'ENTERED':'PENDING'}</span>
+      </div>
+      <div style="font-size:0.82rem; color:var(--muted); line-height:1.8;">
+        <div>📅 ${fmtDate(ev.date)} · ${fmtTime(ev.time)}</div>
+        <div>📍 ${ev.venue}</div>
+        <div style="font-family:'Space Mono',monospace; font-size:0.72rem; margin-top:0.4rem; color:var(--accent);">${pass.id}</div>
+      </div>
+      <button class="btn btn-ghost btn-sm" style="width:100%; margin-top:1rem;">View QR Pass →</button>
+    </div>`;
+  }).join('');
+}
+
+/* ──────────────────────────────
+   SCANNER
+────────────────────────────── */
+let scanInput = '';
+function onScanInput(val) { scanInput = val.trim().toUpperCase(); }
+function processScan() {
+  const id = $('scan-input').value.trim().toUpperCase();
+  if(!id) { toast('Enter a pass ID','error'); return; }
+  const pass = DB.passes.find(p=>p.id===id);
+  const result = $('scan-result');
+  $('scanner-box').classList.add('scanning');
+  setTimeout(()=>$('scanner-box').classList.remove('scanning'), 800);
+  result.className = 'scan-result';
+  if(!pass) {
+    result.classList.add('scan-error');
+    result.innerHTML = `<h3>❌ Invalid Pass</h3><p>No pass found with ID <code>${id}</code>. Please verify the QR code.</p>`;
+    result.style.display='block';
+    DB.recentScans.unshift({ id, status:'invalid', time:new Date().toISOString() });
+  } else if(pass.status==='entered') {
+    result.classList.add('scan-duplicate');
+    const ev = DB.events.find(e=>e.id===pass.eventId);
+    const user = DB.users.find(u=>u.id===pass.userId);
+    result.innerHTML = `<h3>⚠️ Duplicate Entry</h3><p><strong>${user.name}</strong> already entered <strong>${ev.name}</strong> at ${fmtDateTime(pass.entryTime)}.</p>`;
+    result.style.display='block';
+    DB.recentScans.unshift({ id, status:'duplicate', time:new Date().toISOString() });
+  } else {
+    pass.status = 'entered';
+    pass.entryTime = new Date().toISOString();
+    const ev = DB.events.find(e=>e.id===pass.eventId);
+    const user = DB.users.find(u=>u.id===pass.userId);
+    result.classList.add('scan-success');
+    result.innerHTML = `<h3>✅ Entry Granted!</h3><p><strong>${user.name}</strong> (${user.roll}) admitted to <strong>${ev.name}</strong>.</p>`;
+    result.style.display='block';
+    DB.recentScans.unshift({ id, status:'success', name:user.name, event:ev.name, time:new Date().toISOString() });
+    toast(`✅ ${user.name} admitted to ${ev.name}`, 'success');
+  }
+  $('scan-input').value='';
+  renderRecentScans();
+}
+function renderRecentScans() {
+  const el = $('recent-scans');
+  if(!DB.recentScans.length) { el.innerHTML='<div style="color:var(--muted); font-size:0.85rem;">No scans yet.</div>'; return; }
+  el.innerHTML = DB.recentScans.slice(0,8).map(s=>`
+    <div style="display:flex; align-items:center; gap:0.75rem; padding:0.65rem 0; border-bottom:1px solid var(--border);">
+      <span style="font-size:1.1rem;">${s.status==='success'?'✅':s.status==='duplicate'?'⚠️':'❌'}</span>
+      <div style="flex:1;">
+        <div style="font-size:0.85rem; font-weight:700;">${s.name||s.id}</div>
+        <div style="font-size:0.75rem; color:var(--muted);">${s.event||'Unknown'} · ${fmtDateTime(s.time)}</div>
+      </div>
+      <span class="badge ${s.status==='success'?'badge-entered':''}" style="${s.status==='duplicate'?'background:rgba(255,193,7,0.1);color:#ffc107;border:1px solid rgba(255,193,7,0.2);':''}${s.status==='invalid'?'background:rgba(255,77,109,0.1);color:var(--danger);border:1px solid rgba(255,77,109,0.2);':''}">${s.status.toUpperCase()}</span>
+    </div>`).join('');
+}
+
+/* ──────────────────────────────
+   ADMIN
+────────────────────────────── */
+function renderAdmin() {
+  renderAdminStats();
+  renderParticipants();
+  renderEventsMgmt();
+  populateEventFilter();
+}
+function renderAdminStats() {
+  const totalReg = DB.passes.length;
+  const totalEntered = DB.passes.filter(p=>p.status==='entered').length;
+  const totalStudents = DB.users.filter(u=>u.role==='student').length;
+  $('admin-stats').innerHTML = [
+    { num: DB.events.length, label:'Total Events' },
+    { num: totalStudents, label:'Registered Students' },
+    { num: totalReg, label:'Total Passes Issued' },
+    { num: totalEntered, label:'Event Entries Made' },
+    { num: DB.recentScans.filter(s=>s.status==='duplicate').length, label:'Duplicate Attempts Blocked' },
+    { num: Math.round(totalEntered/Math.max(totalReg,1)*100)+'%', label:'Attendance Rate' },
+  ].map(s=>`<div class="stat-card"><div class="stat-num">${s.num}</div><div class="stat-label">${s.label}</div></div>`).join('');
+}
+function populateEventFilter() {
+  const sel = $('filter-event');
+  sel.innerHTML='<option value="">All Events</option>'+DB.events.map(e=>`<option value="${e.id}">${e.name}</option>`).join('');
+}
+function renderParticipants() {
+  const q = $('search-p').value.toLowerCase();
+  const evF = $('filter-event').value;
+  const stF = $('filter-status').value;
+  let rows = DB.passes;
+  if(evF) rows = rows.filter(p=>p.eventId===evF);
+  if(stF) rows = rows.filter(p=>p.status===stF);
+  if(q) rows = rows.filter(p=>{
+    const u = DB.users.find(x=>x.id===p.userId);
+    return (u&&(u.name.toLowerCase().includes(q)||u.roll.toLowerCase().includes(q)))||p.id.toLowerCase().includes(q);
+  });
+  const tbody = $('participants-tbody');
+  if(!rows.length) { tbody.innerHTML=`<tr><td colspan="6" style="text-align:center; color:var(--muted); padding:2rem;">No participants found.</td></tr>`; return; }
+  tbody.innerHTML = rows.map(p=>{
+    const ev=DB.events.find(e=>e.id===p.eventId);
+    const u=DB.users.find(x=>x.id===p.userId);
+    return `<tr>
+      <td style="font-family:'Space Mono',monospace; font-size:0.75rem; color:var(--accent);">${p.id}</td>
+      <td><div style="font-weight:700;">${u?u.name:'Unknown'}</div><div style="font-size:0.75rem;color:var(--muted);">${u?u.roll:''}</div></td>
+      <td>${ev?ev.name:'?'}</td>
+      <td style="font-size:0.82rem;">${fmtDateTime(p.regTime)}</td>
+      <td><span class="badge ${p.status==='entered'?'badge-entered':'badge-pending'}">${p.status.toUpperCase()}</span></td>
+      <td style="font-size:0.82rem;">${fmtDateTime(p.entryTime)}</td>
+    </tr>`;
+  }).join('');
+}
+function renderEventsMgmt() {
+  const tbody = $('events-mgmt-tbody');
+  tbody.innerHTML = DB.events.map(ev=>`<tr>
+    <td><div style="display:flex;align-items:center;gap:0.5rem;"><span>${ev.emoji}</span><span style="font-weight:700;">${ev.name}</span></div></td>
+    <td style="font-size:0.82rem;">${fmtDate(ev.date)}</td>
+    <td style="font-size:0.82rem;">${ev.venue}</td>
+    <td>${ev.capacity}</td>
+    <td>${getRegisteredCount(ev.id)}</td>
+    <td>${getEnteredCount(ev.id)}</td>
+    <td><button class="btn btn-ghost btn-sm" onclick="deleteEvent('${ev.id}')">Delete</button></td>
+  </tr>`).join('');
+}
+function deleteEvent(id) {
+  if(!confirm('Delete this event? All passes will also be removed.')) return;
+  const idx = DB.events.findIndex(e=>e.id===id);
+  if(idx>-1) DB.events.splice(idx,1);
+  DB.passes = DB.passes.filter(p=>p.eventId!==id);
+  renderAdmin();
+  toast('Event deleted.','info');
+}
+function createEvent() {
+  const name=$('ev-name').value.trim();
+  const date=$('ev-date').value;
+  const time=$('ev-time').value;
+  const venue=$('ev-venue').value.trim();
+  const cap=parseInt($('ev-cap').value);
+  const emoji=$('ev-emoji').value.trim()||'🎫';
+  const desc=$('ev-desc').value.trim();
+  if(!name||!date||!time||!venue||!cap) { toast('Fill all required fields.','error'); return; }
+  const ev={ id:'e'+Date.now(), name, date, time, venue, capacity:cap, emoji, desc };
+  DB.events.push(ev);
+  toast(`Event "${name}" created! 🎉`,'success');
+  $('ev-name').value=''; $('ev-date').value=''; $('ev-time').value='';
+  $('ev-venue').value=''; $('ev-cap').value=''; $('ev-emoji').value=''; $('ev-desc').value='';
+  switchAdminTab('events-mgmt');
+  renderAdmin();
+}
+function switchAdminTab(tab) {
+  document.querySelectorAll('.admin-tab-btn').forEach((b,i)=>{
+    const tabs=['participants','events-mgmt','create-event'];
+    b.classList.toggle('active', tabs[i]===tab);
+  });
+  document.querySelectorAll('.admin-panel').forEach(p=>p.classList.remove('active'));
+  $('panel-'+tab).classList.add('active');
+}
+
+/* ──────────────────────────────
+   INIT
+────────────────────────────── */
+goView('landing');
+</script>
+</body>
+</html>
